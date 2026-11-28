@@ -633,22 +633,25 @@ def chat():
         if not user_msg:
             return jsonify({'success': False, 'message': 'Empty message'}), 400
 
-        # Build conversation contents for Gemini REST API
-        contents = []
-        # Add history (alternating user/model)
+        # Build conversation — inject system prompt as first user/model pair
+        # (gemini-pro doesn't use system_instruction field, works via context)
+        contents = [
+            {'role': 'user',  'parts': [{'text': ECOBOT_SYSTEM + '\n\nUnderstood? Reply with just "Ready!"'}]},
+            {'role': 'model', 'parts': [{'text': 'Ready! 🌿'}]},
+        ]
+        # Add prior history
         for m in history:
             if m.get('role') in ('user', 'model') and m.get('content'):
                 contents.append({'role': m['role'], 'parts': [{'text': m['content']}]})
-        # Add current user message
+        # Add current message
         contents.append({'role': 'user', 'parts': [{'text': user_msg}]})
 
         payload = {
-            'system_instruction': {'parts': [{'text': ECOBOT_SYSTEM}]},
             'contents': contents,
             'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 512}
         }
 
-        url = f'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}'
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key={GEMINI_API_KEY}'
         resp = requests.post(url, json=payload, timeout=20)
         resp_json = resp.json()
 
