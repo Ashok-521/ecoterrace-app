@@ -665,6 +665,17 @@ def chat():
     except Exception as e:
         return jsonify({'success': False, 'message': f'Chat error: {str(e)}'}), 500
 
+@app.route('/api/gemini-models', methods=['GET'])
+def gemini_models():
+    """List available Gemini models for this API key."""
+    if not GEMINI_API_KEY:
+        return jsonify({'error': 'No API key set'}), 503
+    url = f'https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}'
+    resp = requests.get(url, timeout=10)
+    data = resp.json()
+    models = [m['name'] for m in data.get('models', []) if 'generateContent' in m.get('supportedGenerationMethods', [])]
+    return jsonify({'available_models': models, 'raw': data})
+
 # ─────────────────────────────────────────────
 # ROUTES - WEATHER API
 # ─────────────────────────────────────────────
