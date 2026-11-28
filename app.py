@@ -67,6 +67,7 @@ db = SQLAlchemy(app)
 CORS(app)
 
 OPENWEATHER_API_KEY = os.environ.get('OPENWEATHER_API_KEY', 'a2fd88ad38939cb61fa26d46dac19b10')
+GEMINI_API_KEY      = os.environ.get('GEMINI_API_KEY', '')
 
 # ─────────────────────────────────────────────
 # MODELS
@@ -604,6 +605,51 @@ def disease_detect():
         })
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
+
+# ─────────────────────────────────────────────
+# ROUTES - GEMINI LLM ADVISORY CHATBOT (Step 3)
+# ─────────────────────────────────────────────
+
+ECOBOT_SYSTEM = """You are EcoBot 🌿, an expert AI farming assistant for EcoTerrace — a smart urban farming platform.
+Help users with:
+- Crop selection for terraces and balconies
+- Soil health, NPK fertilizer, composting
+- Plant disease identification and organic treatment
+- Watering schedules and drip irrigation
+- Seasonal planting calendars for different climates
+- Pest control using natural methods
+- Yield improvement for small spaces
+Rules: Keep responses concise (2-4 sentences per point). Use emojis. Focus only on farming topics."""
+
+@app.route('/api/chat', methods=['POST'])
+def chat():
+    if not GEMINI_API_KEY:
+        return jsonify({'success': False,
+            'message': '🔑 Gemini API key not set. Add GEMINI_API_KEY in Render Environment Variables.'}), 503
+    try:
+        import google.generativeai as genai
+        genai.configure(api_key=GEMINI_API_KEY)
+        data = request.get_json()
+        user_msg = data.get('message', '').strip()
+        history  = data.get('history', [])
+        if not user_msg:
+            return jsonify({'success': False, 'message': 'Empty message'}), 400
+
+        model = genai.GenerativeModel('gemini-1.5-flash',
+                                      system_instruction=ECOBOT_SYSTEM)
+        gemini_history = [
+            {'role': m['role'], 'parts': [m['content']]}
+            for m in history
+            if m.get('role') in ('user', 'model') and m.get('content')
+        ]
+        chat_session = model.start_chat(history=gemini_history)
+        response = chat_session.send_message(user_msg)
+        return jsonify({'success': True, 'response': response.text})
+    except Exception as e:
+        err = str(e)
+        if 'API_KEY_INVALID' in err or 'invalid' in err.lower():
+            return jsonify({'success': False, 'message': '❌ Invalid Gemini API key.'}), 401
+        return jsonify({'success': False, 'message': f'Chat error: {err}'}), 500
 
 # ─────────────────────────────────────────────
 # ROUTES - WEATHER API

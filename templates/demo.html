@@ -180,9 +180,108 @@
         <div class="error" id="disease-error" style="display:none"></div>
     </div>
 
+    <!-- ── EcoBot Chat ── -->
+    <div class="card">
+        <h2>🤖 EcoBot — AI Farming Advisor
+            <small style="font-weight:400;color:#888;font-size:0.8rem">(Gemini 1.5 Flash LLM)</small>
+        </h2>
+        <div id="chat-box" style="
+            background:#f9f9f9;border:1.5px solid #e0e0e0;border-radius:10px;
+            height:300px;overflow-y:auto;padding:14px;
+            display:flex;flex-direction:column;gap:10px;margin-bottom:12px;">
+            <div style="display:flex;gap:8px;align-items:flex-start">
+                <div style="background:#2e7d32;color:#fff;border-radius:50%;width:30px;height:30px;
+                     display:flex;align-items:center;justify-content:center;flex-shrink:0">🌿</div>
+                <div style="background:#e8f5e9;border-radius:0 10px 10px 10px;padding:10px 14px;
+                     max-width:82%;font-size:0.93rem;color:#1b5e20;line-height:1.5">
+                    Hi! I'm <b>EcoBot</b> 🌱 — your AI farming assistant.<br>
+                    Ask me about crops, soil, watering, pests or plant diseases!
+                </div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px">
+            <input id="chat-input" type="text"
+                placeholder="e.g. Why are my tomato leaves turning yellow?"
+                style="flex:1;padding:11px 13px;border:1.5px solid #ddd;border-radius:8px;font-size:0.95rem"
+                onkeydown="if(event.key==='Enter')sendChat()">
+            <button onclick="sendChat()"
+                style="background:#2e7d32;color:#fff;border:none;padding:11px 20px;
+                       border-radius:8px;cursor:pointer;font-size:0.95rem">Send 📤</button>
+        </div>
+        <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <span style="font-size:0.8rem;color:#aaa">Quick ask:</span>
+            <button onclick="quickAsk('Best crops for a sunny terrace in Chennai?')"   class="qbtn">🌞 Sunny terrace crops</button>
+            <button onclick="quickAsk('How to fix yellow leaves on tomato plants?')"   class="qbtn">🍅 Yellow leaves</button>
+            <button onclick="quickAsk('How often should I water chilli plants?')"      class="qbtn">💧 Watering schedule</button>
+            <button onclick="quickAsk('Natural way to remove aphids organically?')"    class="qbtn">🐛 Pest control</button>
+        </div>
+    </div>
+
 </div>
 
+<style>
+.qbtn{background:#f1f8e9;border:1px solid #a5d6a7;border-radius:20px;
+      padding:4px 10px;font-size:0.8rem;color:#2e7d32;cursor:pointer}
+.qbtn:hover{background:#c8e6c9}
+</style>
+
 <script>
+let chatHistory = [];
+
+async function sendChat() {
+    const input = document.getElementById('chat-input');
+    const msg = input.value.trim();
+    if (!msg) return;
+    input.value = '';
+    appendMsg('user', msg);
+    chatHistory.push({role:'user', content:msg});
+    appendTyping();
+    try {
+        const res = await fetch('/api/chat',{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({message:msg, history:chatHistory.slice(-10)})
+        });
+        const data = await res.json();
+        removeTyping();
+        if(data.success){
+            appendMsg('bot', data.response);
+            chatHistory.push({role:'model', content:data.response});
+        } else {
+            appendMsg('bot','⚠️ '+data.message);
+        }
+    } catch(e){ removeTyping(); appendMsg('bot','⚠️ Server error: '+e.message); }
+}
+
+function quickAsk(q){ document.getElementById('chat-input').value=q; sendChat(); }
+
+function appendMsg(role, text){
+    const box = document.getElementById('chat-box');
+    const isBot = role==='bot';
+    const d = document.createElement('div');
+    d.style.cssText = 'display:flex;gap:8px;align-items:flex-start'+(isBot?'':';flex-direction:row-reverse');
+    d.innerHTML = `
+        <div style="background:${isBot?'#2e7d32':'#1565c0'};color:#fff;border-radius:50%;
+             width:30px;height:30px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:0.85rem">
+             ${isBot?'🌿':'👤'}</div>
+        <div style="background:${isBot?'#e8f5e9':'#e3f2fd'};border-radius:${isBot?'0 10px 10px 10px':'10px 0 10px 10px'};
+             padding:10px 14px;max-width:80%;font-size:0.91rem;color:${isBot?'#1b5e20':'#0d47a1'};
+             line-height:1.5;white-space:pre-wrap">${text}</div>`;
+    box.appendChild(d);
+    box.scrollTop=box.scrollHeight;
+}
+function appendTyping(){
+    const box=document.getElementById('chat-box');
+    const d=document.createElement('div');
+    d.id='typing';d.style.cssText='display:flex;gap:8px;align-items:center';
+    d.innerHTML=`<div style="background:#2e7d32;color:#fff;border-radius:50%;width:30px;height:30px;
+        display:flex;align-items:center;justify-content:center">🌿</div>
+        <div style="background:#e8f5e9;border-radius:0 10px 10px 10px;padding:10px 14px;color:#888;font-size:0.9rem">
+        EcoBot is thinking…</div>`;
+    box.appendChild(d);box.scrollTop=box.scrollHeight;
+}
+function removeTyping(){ const t=document.getElementById('typing'); if(t)t.remove(); }
+
 async function getCropRecommendation() {
     const btn = document.querySelector('.btn');
     const spinner = document.getElementById('crop-spinner');
