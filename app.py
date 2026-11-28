@@ -627,29 +627,40 @@ def chat():
         return jsonify({'success': False,
             'message': '🔑 Gemini API key not set. Add GEMINI_API_KEY in Render Environment Variables.'}), 503
     try:
-        import google.generativeai as genai
-        genai.configure(api_key=GEMINI_API_KEY)
         data = request.get_json()
         user_msg = data.get('message', '').strip()
         history  = data.get('history', [])
         if not user_msg:
             return jsonify({'success': False, 'message': 'Empty message'}), 400
 
-        model = genai.GenerativeModel('gemini-1.5-flash',
-                                      system_instruction=ECOBOT_SYSTEM)
-        gemini_history = [
-            {'role': m['role'], 'parts': [m['content']]}
-            for m in history
-            if m.get('role') in ('user', 'model') and m.get('content')
-        ]
-        chat_session = model.start_chat(history=gemini_history)
-        response = chat_session.send_message(user_msg)
-        return jsonify({'success': True, 'response': response.text})
+        # Build conversation contents for Gemini REST API
+        contents = []
+        # Add history (alternating user/model)
+        for m in history:
+            if m.get('role') in ('user', 'model') and m.get('content'):
+                contents.append({'role': m['role'], 'parts': [{'text': m['content']}]})
+        # Add current user message
+        contents.append({'role': 'user', 'parts': [{'text': user_msg}]})
+
+        payload = {
+            'system_instruction': {'parts': [{'text': ECOBOT_SYSTEM}]},
+            'contents': contents,
+            'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 512}
+        }
+
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}'
+        resp = requests.post(url, json=payload, timeout=20)
+        resp_json = resp.json()
+
+        if resp.status_code != 200:
+            err = resp_json.get('error', {}).get('message', 'API error')
+            return jsonify({'success': False, 'message': f'Gemini error: {err}'}), 500
+
+        reply = resp_json['candidates'][0]['content']['parts'][0]['text']
+        return jsonify({'success': True, 'response': reply})
+
     except Exception as e:
-        err = str(e)
-        if 'API_KEY_INVALID' in err or 'invalid' in err.lower():
-            return jsonify({'success': False, 'message': '❌ Invalid Gemini API key.'}), 401
-        return jsonify({'success': False, 'message': f'Chat error: {err}'}), 500
+        return jsonify({'success': False, 'message': f'Chat error: {str(e)}'}), 500
 
 # ─────────────────────────────────────────────
 # ROUTES - WEATHER API
