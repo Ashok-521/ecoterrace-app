@@ -651,7 +651,7 @@ def chat():
             'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 512}
         }
 
-        url = f'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}'
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={GEMINI_API_KEY}'
         resp = requests.post(url, json=payload, timeout=20)
         resp_json = resp.json()
 
