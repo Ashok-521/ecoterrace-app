@@ -665,6 +665,62 @@ def chat():
     except Exception as e:
         return jsonify({'success': False, 'message': f'Chat error: {str(e)}'}), 500
 
+# ─────────────────────────────────────────────
+# ROUTES - LSTM YIELD PREDICTION (Step 4)
+# ─────────────────────────────────────────────
+
+import yield_lstm  # pure-Python LSTM inference (weights in models/yield_lstm.json)
+
+@app.route('/api/yield-crops', methods=['GET'])
+def yield_crops():
+    """Crops the yield model supports, with typical baseline / optimal weather."""
+    if not yield_lstm.available():
+        return jsonify({'success': False, 'message': 'Yield model file missing'}), 503
+    crops = {c: yield_lstm.crop_info(c) for c in yield_lstm.supported_crops()}
+    return jsonify({'success': True, 'crops': crops, 'model': yield_lstm.model_info()})
+
+@app.route('/api/yield-predict', methods=['POST'])
+def yield_predict():
+    """LSTM next-season yield forecast from 5 past seasons + expected weather."""
+    if not yield_lstm.available():
+        return jsonify({'success': False, 'message': 'Yield model file missing'}), 503
+    data = request.get_json() or {}
+    try:
+        crop = str(data.get('crop', '')).strip().lower()
+        info = yield_lstm.crop_info(crop)
+        if info is None:
+            return jsonify({'success': False, 'message': f'Unsupported crop: {crop}'}), 400
+        past = [float(v) for v in data.get('past_yields', [])]
+        if len(past) != 5 or any(v < 0 for v in past):
+            return jsonify({'success': False, 'message': 'Provide 5 non-negative past yields (t/ha)'}), 400
+        next_rain = float(data.get('next_rainfall', info['opt_rain_mm']))
+        if data.get('next_temp') not in (None, ''):
+            next_temp = float(data['next_temp'])
+            weather = None
+        else:
+            weather = get_weather_data(data.get('location', 'Chennai'))
+            next_temp = float(weather['temperature'])
+        area = float(data.get('area_m2', 0) or 0)
+
+        result = yield_lstm.predict_yield(crop, past, next_rain, next_temp)
+        pred = result['predicted_t_ha']
+        out = {
+            'success': True, 'crop': crop,
+            'predicted_t_ha': pred,
+            'baseline_t_ha': result['baseline_t_ha'],
+            'vs_baseline_pct': round((result['ratio_to_baseline'] - 1) * 100, 1),
+            'inputs': {'past_yields': past, 'next_rainfall': next_rain, 'next_temp': next_temp},
+            'weather': weather,
+            'model': yield_lstm.model_info(),
+        }
+        if area > 0:
+            # 1 t/ha = 0.1 kg/m2 (open-field basis; container beds will differ)
+            out['estimated_kg'] = round(pred * 0.1 * area, 1)
+            out['area_m2'] = area
+        return jsonify(out)
+    except (ValueError, TypeError) as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
 @app.route('/api/gemini-models', methods=['GET'])
 def gemini_models():
     """List available Gemini models for this API key."""

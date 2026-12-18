@@ -180,6 +180,52 @@
         <div class="error" id="disease-error" style="display:none"></div>
     </div>
 
+    <!-- ── LSTM Yield Prediction ── -->
+    <div class="card">
+        <h2>📈 Yield Prediction
+            <small style="font-weight:400;color:#888;font-size:0.8rem">(LSTM · forecasts next season from 5 past seasons)</small>
+        </h2>
+        <div class="grid">
+            <div>
+                <label>Crop</label>
+                <select id="y-crop" onchange="fillYieldDefaults()"></select>
+            </div>
+            <div>
+                <label>Garden area (m²)</label>
+                <input type="number" id="y-area" value="50" min="1">
+            </div>
+        </div>
+        <label style="margin-top:16px">Past 5 seasons yield (t/ha, oldest → latest)</label>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
+            <input type="number" step="0.01" id="y-h0"><input type="number" step="0.01" id="y-h1">
+            <input type="number" step="0.01" id="y-h2"><input type="number" step="0.01" id="y-h3">
+            <input type="number" step="0.01" id="y-h4">
+        </div>
+        <div class="grid" style="margin-top:16px">
+            <div>
+                <label>Expected rainfall next season (mm)</label>
+                <input type="number" id="y-rain" min="0">
+            </div>
+            <div>
+                <label>Location (live temperature is fetched)</label>
+                <input type="text" id="y-loc" value="Chennai">
+            </div>
+        </div>
+        <button class="btn" onclick="predictYield()">📈 Predict Yield</button>
+        <div class="spinner" id="y-spinner">⏳ Running LSTM...</div>
+        <div class="result" id="y-result">
+            <div class="top-crop">
+                <div style="font-size:0.85rem;color:#777;margin-bottom:4px">PREDICTED YIELD NEXT SEASON</div>
+                <div class="name" id="y-pred" style="text-transform:none">—</div>
+                <div class="conf" id="y-vs">—</div>
+                <div class="conf" id="y-kg" style="margin-top:6px"></div>
+            </div>
+            <div class="weather-row" id="y-chips"></div>
+            <div style="font-size:0.78rem;color:#999;margin-top:12px" id="y-note"></div>
+        </div>
+        <div class="error" id="y-error" style="display:none"></div>
+    </div>
+
     <!-- ── EcoBot Chat ── -->
     <div class="card">
         <h2>🤖 EcoBot — AI Farming Advisor
@@ -226,6 +272,88 @@
 </style>
 
 <script>
+let yieldCrops = {};
+let yieldModel = null;
+
+async function loadYieldCrops() {
+    try {
+        const res = await fetch('/api/yield-crops');
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        yieldCrops = data.crops;
+        yieldModel = data.model;
+        const sel = document.getElementById('y-crop');
+        Object.keys(yieldCrops).forEach(c => {
+            const o = document.createElement('option');
+            o.value = c; o.textContent = c.charAt(0).toUpperCase() + c.slice(1);
+            sel.appendChild(o);
+        });
+        sel.value = 'rice';
+        fillYieldDefaults();
+    } catch (e) {
+        const err = document.getElementById('y-error');
+        err.textContent = 'Yield model unavailable: ' + e.message;
+        err.style.display = 'block';
+    }
+}
+
+function fillYieldDefaults() {
+    const info = yieldCrops[document.getElementById('y-crop').value];
+    if (!info) return;
+    const factors = [0.95, 0.98, 1.0, 0.97, 1.0];   // typical-looking history around the crop baseline
+    factors.forEach((f, i) => {
+        document.getElementById('y-h' + i).value = (info.baseline_t_ha * f).toFixed(2);
+    });
+    document.getElementById('y-rain').value = info.opt_rain_mm;
+}
+
+async function predictYield() {
+    const spinner = document.getElementById('y-spinner');
+    const result = document.getElementById('y-result');
+    const errDiv = document.getElementById('y-error');
+    spinner.classList.add('show'); result.classList.remove('show'); errDiv.style.display = 'none';
+
+    const payload = {
+        crop: document.getElementById('y-crop').value,
+        area_m2: parseFloat(document.getElementById('y-area').value),
+        past_yields: [0,1,2,3,4].map(i => parseFloat(document.getElementById('y-h' + i).value)),
+        next_rainfall: parseFloat(document.getElementById('y-rain').value),
+        location: document.getElementById('y-loc').value
+    };
+    try {
+        const res = await fetch('/api/yield-predict', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        spinner.classList.remove('show');
+        if (!data.success) { errDiv.textContent = data.message; errDiv.style.display = 'block'; return; }
+
+        document.getElementById('y-pred').textContent = data.predicted_t_ha + ' t/ha';
+        const sign = data.vs_baseline_pct >= 0 ? '+' : '';
+        document.getElementById('y-vs').textContent =
+            sign + data.vs_baseline_pct + '% vs typical (' + data.baseline_t_ha + ' t/ha)';
+        document.getElementById('y-kg').textContent = data.estimated_kg !== undefined
+            ? '≈ ' + data.estimated_kg + ' kg from ' + data.area_m2 + ' m² (open-field basis)' : '';
+        const chips = document.getElementById('y-chips');
+        chips.innerHTML = '';
+        [['🌡️ ' + data.inputs.next_temp + '°C expected'],
+         ['🌧️ ' + data.inputs.next_rainfall + ' mm expected']].forEach(([t]) => {
+            const d = document.createElement('div'); d.className = 'weather-chip'; d.textContent = t; chips.appendChild(d);
+        });
+        const m = data.model;
+        document.getElementById('y-note').textContent = m
+            ? 'Model trained on ' + m.data + ' data · test error ' + m.metrics.mape_pct + '% (vs ' +
+              m.metrics.baseline_mean_mape_pct + '% for a simple average of past seasons)' : '';
+        result.classList.add('show');
+    } catch (e) {
+        spinner.classList.remove('show');
+        errDiv.textContent = 'Server error: ' + e.message;
+        errDiv.style.display = 'block';
+    }
+}
+
+loadYieldCrops();
+
 let chatHistory = [];
 
 async function sendChat() {
