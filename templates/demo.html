@@ -231,6 +231,30 @@
         <div class="error" id="y-error" style="display:none"></div>
     </div>
 
+    <!-- ── Care Reminders ── -->
+    <div class="card">
+        <h2>🔔 Care Reminders
+            <small style="font-weight:400;color:#888;font-size:0.8rem">(watering · feeding · harvest + weather alerts)</small>
+        </h2>
+        <div class="grid">
+            <div>
+                <label>I planted</label>
+                <select id="r-crop"></select>
+            </div>
+            <div>
+                <label>On (leave empty for today)</label>
+                <input type="date" id="r-date">
+            </div>
+        </div>
+        <button class="btn" onclick="addReminderPlant()">➕ Add to my garden</button>
+        <div style="margin:16px 0 8px">
+            <button class="btn" id="r-enable" style="width:auto;margin:0;padding:8px 14px;font-size:0.85rem">Turn on browser notifications</button>
+            <span id="r-status" style="font-size:0.8rem;color:#777"></span>
+        </div>
+        <div id="r-list"></div>
+        <div class="error" id="r-error" style="display:none"></div>
+    </div>
+
     <!-- ── EcoBot Chat ── -->
     <div class="card">
         <h2>🤖 EcoBot — AI Farming Advisor
@@ -276,6 +300,7 @@
 .qbtn:hover{background:#c8e6c9}
 </style>
 
+<script src="/static/js/reminders.js"></script>
 <script>
 let yieldCrops = {};
 
@@ -364,6 +389,51 @@ async function predictYield() {
 }
 
 loadYieldCrops();
+
+let reminderData = null;
+
+async function loadReminderCrops() {
+    try {
+        const res = await fetch('/api/yield-crops');
+        const data = await res.json();
+        const sel = document.getElementById('r-crop');
+        data.crops.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c.name; o.textContent = c.emoji + ' ' + c.name;
+            sel.appendChild(o);
+        });
+    } catch (e) {}
+}
+
+async function refreshDemoReminders() {
+    const err = document.getElementById('r-error');
+    try {
+        reminderData = await EcoReminders.fetchData(document.getElementById('location').value || 'Chennai');
+        EcoReminders.renderList(document.getElementById('r-list'), reminderData, { onChange: refreshDemoReminders });
+        EcoReminders.notifyDue(reminderData);
+        err.style.display = 'none';
+    } catch (e) {
+        err.textContent = 'Could not load reminders: ' + e.message;
+        err.style.display = 'block';
+    }
+}
+
+async function addReminderPlant() {
+    const body = { crop_name: document.getElementById('r-crop').value };
+    const d = document.getElementById('r-date').value;
+    if (d) body.planted_date = d;
+    const res = await fetch('/api/garden', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!data.success) { window.alert(data.message || 'Could not add the plant'); return; }
+    refreshDemoReminders();
+}
+
+loadReminderCrops();
+EcoReminders.setupEnableButton(document.getElementById('r-enable'), document.getElementById('r-status'), () => reminderData);
+refreshDemoReminders();
+setInterval(() => { if (!document.hidden) refreshDemoReminders(); }, 5 * 60 * 1000);
 
 let chatHistory = [];
 

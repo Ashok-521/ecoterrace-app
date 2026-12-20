@@ -18,6 +18,7 @@ except ImportError:
 import terrace_kb
 import terrace_recommender
 import yield_lstm
+import reminders
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), 'models')
 
@@ -101,6 +102,16 @@ class GardenSchedule(db.Model):
     next_fertilize = db.Column(db.DateTime)
     notes = db.Column(db.Text)
     status = db.Column(db.String(20), default='growing')
+
+class CareLog(db.Model):
+    """One completed care task (watering / feeding / harvest) for a garden item.
+    Harvest rows can carry the weight in kg - the real data we need to retrain the yield model."""
+    id = db.Column(db.Integer, primary_key=True)
+    schedule_id = db.Column(db.Integer, db.ForeignKey('garden_schedule.id'), nullable=False)
+    task = db.Column(db.String(20), nullable=False)          # water | fertilize | harvest
+    done_on = db.Column(db.Date, nullable=False)
+    amount_kg = db.Column(db.Float)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 class ForumPost(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -441,9 +452,92 @@ def add_garden_item():
         crop_name=data['crop_name'],
         notes=data.get('notes', '')
     )
+    if data.get('planted_date'):                       # optional: plants that are already growing
+        planted = _parse_day(data['planted_date'])
+        if planted is None:
+            return jsonify({'success': False, 'message': 'planted_date must look like 2026-12-20'}), 400
+        schedule.planted_date = datetime.combine(planted, datetime.min.time())
     db.session.add(schedule)
     db.session.commit()
     return jsonify({'success': True, 'id': schedule.id})
+
+# ─────────────────────────────────────────────
+# ROUTES - CARE REMINDERS API
+# ─────────────────────────────────────────────
+
+def _parse_day(text):
+    """'2026-12-20' -> date, or None if it is not a valid date."""
+    try:
+        return datetime.strptime(str(text), '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+@app.route('/api/reminders', methods=['GET'])
+def get_reminders():
+    """What needs doing today / soon for the user's garden, plus weather alerts for their crops.
+    Query: location (city, for weather alerts), today (YYYY-MM-DD in the user's own timezone)."""
+    user_id = session.get('user_id', 1)
+    today = _parse_day(request.args['today']) if request.args.get('today') else datetime.utcnow().date()
+    if today is None:
+        return jsonify({'success': False, 'message': 'today must look like 2026-12-20'}), 400
+
+    plants = GardenSchedule.query.filter_by(user_id=user_id, status='growing').all()
+    last = {}
+    if plants:
+        for log in CareLog.query.filter(CareLog.schedule_id.in_([p.id for p in plants])).all():
+            key = (log.schedule_id, log.task)
+            if key not in last or log.done_on > last[key]:
+                last[key] = log.done_on
+
+    plant_rows, flat = [], []
+    for p in plants:
+        done = {t: last[(p.id, t)] for t in ('water', 'fertilize') if (p.id, t) in last}
+        tasks, known = reminders.plan_tasks(p.crop_name, p.planted_date.date(), done, today)
+        crop = reminders.find_crop(p.crop_name)
+        emoji = crop['emoji'] if crop else '🌱'
+        for t in tasks:
+            t.update({'schedule_id': p.id, 'crop_name': p.crop_name, 'emoji': emoji})
+        plant_rows.append({'id': p.id, 'crop_name': p.crop_name, 'emoji': emoji, 'known_crop': known,
+                           'planted_date': p.planted_date.date().isoformat(), 'tasks': tasks})
+        flat.extend(tasks)
+
+    due = sorted([t for t in flat if t['status'] in ('overdue', 'today')], key=lambda t: (t['days'], t['crop_name']))
+    upcoming = sorted([t for t in flat if t['status'] in ('soon', 'later') and t['days'] <= reminders.UPCOMING_WINDOW_DAYS],
+                      key=lambda t: (t['days'], t['crop_name']))
+    weather, alerts = None, []
+    if plants:
+        weather = get_weather_data(request.args.get('location', 'Chennai'))
+        alerts = reminders.weather_alerts(weather, [p.crop_name for p in plants])
+    return jsonify({'success': True, 'today': today.isoformat(), 'due': due, 'upcoming': upcoming,
+                    'plants': plant_rows, 'alerts': alerts, 'weather': weather})
+
+@app.route('/api/garden/<int:schedule_id>/done', methods=['POST'])
+def mark_care_done(schedule_id):
+    """Mark water / fertilize / harvest as done. Harvest can include the weight: {"kg": 1.8}."""
+    user_id = session.get('user_id', 1)
+    plant = GardenSchedule.query.filter_by(id=schedule_id, user_id=user_id).first()
+    if plant is None:
+        return jsonify({'success': False, 'message': 'Plant not found'}), 404
+    data = request.get_json() or {}
+    task = data.get('task')
+    if task not in ('water', 'fertilize', 'harvest'):
+        return jsonify({'success': False, 'message': "task must be 'water', 'fertilize' or 'harvest'"}), 400
+    done_on = _parse_day(data['done_date']) if data.get('done_date') else datetime.utcnow().date()
+    if done_on is None:
+        return jsonify({'success': False, 'message': 'done_date must look like 2026-12-20'}), 400
+    kg = None
+    if task == 'harvest' and data.get('kg') not in (None, ''):
+        try:
+            kg = float(data['kg'])
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'message': 'kg must be a number'}), 400
+        if kg < 0:
+            return jsonify({'success': False, 'message': 'kg cannot be negative'}), 400
+    db.session.add(CareLog(schedule_id=plant.id, task=task, done_on=done_on, amount_kg=kg))
+    if task == 'harvest':
+        plant.status = 'harvested'
+    db.session.commit()
+    return jsonify({'success': True, 'task': task, 'status': plant.status})
 
 # ─────────────────────────────────────────────
 # ROUTES - COMMUNITY API
