@@ -107,48 +107,50 @@
 
 <div class="container">
 
-    <!-- Crop Recommendation -->
+    <!-- Terrace Crop Recommendation -->
     <div class="card">
-        <h2>🌱 ML Crop Recommendation <small style="font-weight:400;color:#888;font-size:0.8rem">(Random Forest · 99.32% accuracy)</small></h2>
+        <h2>🌱 Crop Recommendation for Your Terrace <small style="font-weight:400;color:#888;font-size:0.8rem">(Random Forest · 30 terrace crops)</small></h2>
         <div class="grid">
             <div>
-                <label>Nitrogen (N) kg/ha</label>
-                <input type="number" id="N" value="90" min="0" max="200">
-            </div>
-            <div>
-                <label>Phosphorus (P) kg/ha</label>
-                <input type="number" id="P" value="42" min="0" max="200">
-            </div>
-            <div>
-                <label>Potassium (K) kg/ha</label>
-                <input type="number" id="K" value="43" min="0" max="200">
-            </div>
-            <div>
-                <label>Soil pH</label>
-                <input type="number" id="ph" value="6.5" min="0" max="14" step="0.1">
-            </div>
-            <div>
-                <label>Rainfall (mm)</label>
-                <input type="number" id="rainfall" value="200" min="0" max="500">
-            </div>
-            <div>
-                <label>Location (city)</label>
+                <label>Location (city) — live weather is fetched</label>
                 <input type="text" id="location" value="Chennai">
+            </div>
+            <div>
+                <label>Terrace size (sq ft)</label>
+                <input type="number" id="area" value="50" min="1">
+            </div>
+            <div>
+                <label>Sunlight</label>
+                <select id="sunlight">
+                    <option value="full">Full sun (6+ hours)</option>
+                    <option value="partial">Partial sun (3–6 hours)</option>
+                    <option value="shade">Mostly shade (under 3 hours)</option>
+                </select>
+            </div>
+            <div>
+                <label>Soil / potting mix</label>
+                <select id="soil">
+                    <option value="loamy">Loamy</option>
+                    <option value="sandy">Sandy</option>
+                    <option value="clay">Clay</option>
+                </select>
             </div>
         </div>
         <button class="btn" onclick="getCropRecommendation()">🤖 Get AI Recommendation</button>
 
-        <div class="spinner" id="crop-spinner">⏳ Analyzing soil & weather data...</div>
+        <div class="spinner" id="crop-spinner">⏳ Checking weather and your terrace...</div>
 
         <div class="result" id="crop-result">
             <div class="top-crop">
-                <div style="font-size:0.85rem;color:#777;margin-bottom:4px">RECOMMENDED CROP</div>
+                <div style="font-size:0.85rem;color:#777;margin-bottom:4px">BEST MATCH FOR YOUR TERRACE</div>
                 <div class="name" id="crop-name">—</div>
                 <div class="conf" id="crop-conf">—</div>
             </div>
-            <div style="font-size:0.85rem;color:#555;margin-bottom:8px;font-weight:600">TOP 3 PREDICTIONS</div>
-            <div class="top3" id="crop-top3"></div>
+            <div id="crop-note" class="error" style="display:none;background:#fff8e1;border-color:#ffe082;color:#8d6e00"></div>
+            <div style="font-size:0.85rem;color:#555;margin:14px 0 8px;font-weight:600">TOP CROPS</div>
+            <div id="crop-list"></div>
             <div class="weather-row" id="crop-weather"></div>
+            <div style="font-size:0.78rem;color:#999;margin-top:12px" id="crop-model-note"></div>
         </div>
         <div class="error" id="crop-error" style="display:none"></div>
     </div>
@@ -182,8 +184,8 @@
 
     <!-- ── LSTM Yield Prediction ── -->
     <div class="card">
-        <h2>📈 Yield Prediction
-            <small style="font-weight:400;color:#888;font-size:0.8rem">(LSTM · forecasts next season from 5 past seasons)</small>
+        <h2>📈 Harvest Forecast
+            <small style="font-weight:400;color:#888;font-size:0.8rem">(LSTM · kg you can expect this season)</small>
         </h2>
         <div class="grid">
             <div>
@@ -191,35 +193,38 @@
                 <select id="y-crop" onchange="fillYieldDefaults()"></select>
             </div>
             <div>
-                <label>Garden area (m²)</label>
+                <label>Terrace size (sq ft)</label>
                 <input type="number" id="y-area" value="50" min="1">
             </div>
+            <div>
+                <label>Sunlight</label>
+                <select id="y-sun">
+                    <option value="full">Full sun (6+ hours)</option>
+                    <option value="partial">Partial sun (3–6 hours)</option>
+                    <option value="shade">Mostly shade (under 3 hours)</option>
+                </select>
+            </div>
+            <div>
+                <label>Location (live weather is fetched)</label>
+                <input type="text" id="y-loc" value="Chennai">
+            </div>
         </div>
-        <label style="margin-top:16px">Past 5 seasons yield (t/ha, oldest → latest)</label>
+        <label style="margin-top:16px">Your last 5 harvests, kg per m² (optional — leave blank if you are new)</label>
         <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
             <input type="number" step="0.01" id="y-h0"><input type="number" step="0.01" id="y-h1">
             <input type="number" step="0.01" id="y-h2"><input type="number" step="0.01" id="y-h3">
             <input type="number" step="0.01" id="y-h4">
         </div>
-        <div class="grid" style="margin-top:16px">
-            <div>
-                <label>Expected rainfall next season (mm)</label>
-                <input type="number" id="y-rain" min="0">
-            </div>
-            <div>
-                <label>Location (live temperature is fetched)</label>
-                <input type="text" id="y-loc" value="Chennai">
-            </div>
-        </div>
-        <button class="btn" onclick="predictYield()">📈 Predict Yield</button>
+        <button class="btn" onclick="predictYield()">📈 Forecast Harvest</button>
         <div class="spinner" id="y-spinner">⏳ Running LSTM...</div>
         <div class="result" id="y-result">
             <div class="top-crop">
-                <div style="font-size:0.85rem;color:#777;margin-bottom:4px">PREDICTED YIELD NEXT SEASON</div>
+                <div style="font-size:0.85rem;color:#777;margin-bottom:4px">EXPECTED HARVEST THIS SEASON</div>
                 <div class="name" id="y-pred" style="text-transform:none">—</div>
                 <div class="conf" id="y-vs">—</div>
                 <div class="conf" id="y-kg" style="margin-top:6px"></div>
             </div>
+            <div id="y-warn" class="error" style="display:none;background:#fff8e1;border-color:#ffe082;color:#8d6e00"></div>
             <div class="weather-row" id="y-chips"></div>
             <div style="font-size:0.78rem;color:#999;margin-top:12px" id="y-note"></div>
         </div>
@@ -273,22 +278,20 @@
 
 <script>
 let yieldCrops = {};
-let yieldModel = null;
 
 async function loadYieldCrops() {
     try {
         const res = await fetch('/api/yield-crops');
         const data = await res.json();
         if (!data.success) throw new Error(data.message);
-        yieldCrops = data.crops;
-        yieldModel = data.model;
         const sel = document.getElementById('y-crop');
-        Object.keys(yieldCrops).forEach(c => {
+        data.crops.forEach(c => {
+            yieldCrops[c.id] = c;
             const o = document.createElement('option');
-            o.value = c; o.textContent = c.charAt(0).toUpperCase() + c.slice(1);
+            o.value = c.id; o.textContent = c.emoji + ' ' + c.name;
             sel.appendChild(o);
         });
-        sel.value = 'rice';
+        sel.value = 'tomatoes';
         fillYieldDefaults();
     } catch (e) {
         const err = document.getElementById('y-error');
@@ -298,13 +301,13 @@ async function loadYieldCrops() {
 }
 
 function fillYieldDefaults() {
-    const info = yieldCrops[document.getElementById('y-crop').value];
-    if (!info) return;
-    const factors = [0.95, 0.98, 1.0, 0.97, 1.0];   // typical-looking history around the crop baseline
-    factors.forEach((f, i) => {
-        document.getElementById('y-h' + i).value = (info.baseline_t_ha * f).toFixed(2);
-    });
-    document.getElementById('y-rain').value = info.opt_rain_mm;
+    const c = yieldCrops[document.getElementById('y-crop').value];
+    if (!c) return;
+    for (let i = 0; i < 5; i++) {
+        const el = document.getElementById('y-h' + i);
+        el.value = '';
+        el.placeholder = 'typ. ' + c.typical_kg_m2;
+    }
 }
 
 async function predictYield() {
@@ -313,13 +316,20 @@ async function predictYield() {
     const errDiv = document.getElementById('y-error');
     spinner.classList.add('show'); result.classList.remove('show'); errDiv.style.display = 'none';
 
+    const hist = [0,1,2,3,4].map(i => document.getElementById('y-h' + i).value);
     const payload = {
         crop: document.getElementById('y-crop').value,
-        area_m2: parseFloat(document.getElementById('y-area').value),
-        past_yields: [0,1,2,3,4].map(i => parseFloat(document.getElementById('y-h' + i).value)),
-        next_rainfall: parseFloat(document.getElementById('y-rain').value),
+        area_sqft: parseFloat(document.getElementById('y-area').value),
+        sunlight: document.getElementById('y-sun').value,
         location: document.getElementById('y-loc').value
     };
+    if (hist.every(v => v !== '')) payload.past_yields = hist.map(parseFloat);
+    else if (hist.some(v => v !== '')) {
+        spinner.classList.remove('show');
+        errDiv.textContent = 'Fill all 5 past harvests, or leave all 5 blank.';
+        errDiv.style.display = 'block';
+        return;
+    }
     try {
         const res = await fetch('/api/yield-predict', {
             method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
@@ -328,22 +338,23 @@ async function predictYield() {
         spinner.classList.remove('show');
         if (!data.success) { errDiv.textContent = data.message; errDiv.style.display = 'block'; return; }
 
-        document.getElementById('y-pred').textContent = data.predicted_t_ha + ' t/ha';
-        const sign = data.vs_baseline_pct >= 0 ? '+' : '';
+        document.getElementById('y-pred').textContent = data.estimated_total_kg + ' kg';
+        document.getElementById('y-kg').textContent =
+            '≈ ' + data.predicted_kg_m2 + ' kg per m² from ' + data.area_sqft + ' sq ft · ready in about ' + data.days_to_harvest + ' days';
+        const sign = data.vs_typical_pct >= 0 ? '+' : '';
         document.getElementById('y-vs').textContent =
-            sign + data.vs_baseline_pct + '% vs typical (' + data.baseline_t_ha + ' t/ha)';
-        document.getElementById('y-kg').textContent = data.estimated_kg !== undefined
-            ? '≈ ' + data.estimated_kg + ' kg from ' + data.area_m2 + ' m² (open-field basis)' : '';
+            data.emoji + ' ' + data.name + ': ' + sign + data.vs_typical_pct + '% vs a typical terrace (' + data.typical_kg_m2 + ' kg/m²)';
+        const warn = document.getElementById('y-warn');
+        warn.style.display = data.warning ? 'block' : 'none';
+        warn.textContent = data.warning || '';
         const chips = document.getElementById('y-chips');
         chips.innerHTML = '';
-        [['🌡️ ' + data.inputs.next_temp + '°C expected'],
-         ['🌧️ ' + data.inputs.next_rainfall + ' mm expected']].forEach(([t]) => {
-            const d = document.createElement('div'); d.className = 'weather-chip'; d.textContent = t; chips.appendChild(d);
-        });
+        addChip(chips, '🌡️ ' + data.inputs.temperature + '°C now');
+        addChip(chips, '💧 ' + data.inputs.humidity + '% humidity');
         const m = data.model;
-        document.getElementById('y-note').textContent = m
-            ? 'Model trained on ' + m.data + ' data · test error ' + m.metrics.mape_pct + '% (vs ' +
-              m.metrics.baseline_mean_mape_pct + '% for a simple average of past seasons)' : '';
+        document.getElementById('y-note').textContent = 'History used: ' + data.history_source + '. '
+            + (m ? 'LSTM trained on ' + m.data + ' data · test error ' + m.metrics.mape_pct + '% (vs '
+              + m.metrics.baseline_last_season_mape_pct + '% for repeating last season).' : '');
         result.classList.add('show');
     } catch (e) {
         spinner.classList.remove('show');
@@ -410,58 +421,88 @@ function appendTyping(){
 }
 function removeTyping(){ const t=document.getElementById('typing'); if(t)t.remove(); }
 
+function addChip(parent, text) {
+    const d = document.createElement('div');
+    d.className = 'weather-chip';
+    d.textContent = text;
+    parent.appendChild(d);
+}
+
 async function getCropRecommendation() {
-    const btn = document.querySelector('.btn');
     const spinner = document.getElementById('crop-spinner');
     const result = document.getElementById('crop-result');
     const errDiv = document.getElementById('crop-error');
-
     spinner.classList.add('show');
     result.classList.remove('show');
     errDiv.style.display = 'none';
 
     const payload = {
-        N: parseFloat(document.getElementById('N').value),
-        P: parseFloat(document.getElementById('P').value),
-        K: parseFloat(document.getElementById('K').value),
-        ph: parseFloat(document.getElementById('ph').value),
-        rainfall: parseFloat(document.getElementById('rainfall').value),
-        location: document.getElementById('location').value
+        location: document.getElementById('location').value,
+        area_sqft: parseFloat(document.getElementById('area').value),
+        sunlight: document.getElementById('sunlight').value,
+        soil: document.getElementById('soil').value
     };
-
     try {
         const res = await fetch('/api/ml-recommend', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload)
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
         });
         const data = await res.json();
         spinner.classList.remove('show');
+        if (!data.success) { errDiv.textContent = data.message; errDiv.style.display = 'block'; return; }
 
-        if (data.success) {
-            document.getElementById('crop-name').textContent = data.recommended_crop;
-            document.getElementById('crop-conf').textContent = `Confidence: ${data.top3[0].confidence}%`;
+        const recs = data.recommendations;
+        const noteDiv = document.getElementById('crop-note');
+        noteDiv.style.display = data.note ? 'block' : 'none';
+        noteDiv.textContent = data.note || '';
+        document.getElementById('crop-name').textContent = recs.length ? recs[0].emoji + ' ' + recs[0].name : 'No crop suits these conditions';
+        document.getElementById('crop-conf').textContent = recs.length
+            ? 'Conditions fit: ' + recs[0].conditions_fit_pct + '%  ·  ' + recs[0].days_to_harvest + ' days to harvest' : '';
 
-            document.getElementById('crop-top3').innerHTML = data.top3.map(t => `
-                <div class="crop-item">
-                    <div class="cname">${t.crop}</div>
-                    <div class="cconf">${t.confidence}%</div>
-                    <div class="bar"><div class="bar-fill" style="width:${t.confidence}%"></div></div>
-                </div>
-            `).join('');
+        const list = document.getElementById('crop-list');
+        list.innerHTML = '';
+        recs.forEach((r, i) => {
+            const row = document.createElement('div');
+            row.className = 'crop-item';
+            row.style.cssText = 'text-align:left;margin-bottom:10px';
 
-            document.getElementById('crop-weather').innerHTML = `
-                <div class="weather-chip">🌡️ ${data.weather.temperature}°C</div>
-                <div class="weather-chip">💧 ${data.weather.humidity}% humidity</div>
-                <div class="weather-chip">📍 ${data.weather.city}</div>
-                <div class="weather-chip">☁️ ${data.weather.description}</div>
-            `;
-            result.classList.add('show');
-        } else {
-            errDiv.textContent = data.message;
-            errDiv.style.display = 'block';
-        }
-    } catch(e) {
+            const head = document.createElement('div');
+            head.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:8px';
+            const nm = document.createElement('div');
+            nm.className = 'cname';
+            nm.textContent = (i + 1) + '. ' + r.emoji + ' ' + r.name;
+            const meta = document.createElement('div');
+            meta.className = 'cconf';
+            meta.textContent = 'fit ' + r.conditions_fit_pct + '% · ' + r.difficulty + ' · water: ' + r.water_needs;
+            head.appendChild(nm); head.appendChild(meta);
+
+            const bar = document.createElement('div');
+            bar.className = 'bar';
+            const fill = document.createElement('div');
+            fill.className = 'bar-fill';
+            fill.style.width = Math.max(4, r.conditions_fit_pct) + '%';
+            bar.appendChild(fill);
+
+            const why = document.createElement('div');
+            why.style.cssText = 'font-size:0.8rem;color:#666;margin-top:6px';
+            why.textContent = r.why.join(' · ');
+
+            row.appendChild(head); row.appendChild(bar); row.appendChild(why);
+            list.appendChild(row);
+        });
+
+        const w = document.getElementById('crop-weather');
+        w.innerHTML = '';
+        addChip(w, '🌡️ ' + data.weather.temperature + '°C');
+        addChip(w, '💧 ' + data.weather.humidity + '% humidity');
+        addChip(w, '📍 ' + data.weather.city);
+        addChip(w, '☁️ ' + data.weather.description);
+
+        const m = data.model;
+        document.getElementById('crop-model-note').textContent = m
+            ? 'Random Forest trained on a terrace-crop knowledge base (' + m.trees + ' trees; no real grower-outcome data yet). '
+              + 'On held-out test cases the best-fit crop is in its top 3 ' + m.metrics.top3_vs_best_fit_pct + '% of the time.' : '';
+        result.classList.add('show');
+    } catch (e) {
         spinner.classList.remove('show');
         errDiv.textContent = 'Server error: ' + e.message;
         errDiv.style.display = 'block';

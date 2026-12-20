@@ -1,5 +1,5 @@
 """
-Pure-Python LSTM forward pass for yield prediction (no numpy / TensorFlow needed).
+Pure-Python LSTM forward pass for terrace yield prediction (no numpy / TensorFlow needed).
 
 The model is trained offline with scripts/train_yield_lstm.py, which exports its weights to
 models/yield_lstm.json. Render's free tier cannot install numpy/TensorFlow, so inference is
@@ -26,7 +26,7 @@ def _sigmoid(x):
 
 
 def _forward(m, seq, nxt):
-    """seq: SEQ x 3 normalised rows, nxt: 2 normalised values -> normalised yield ratio."""
+    """seq: SEQ x 3 normalised rows [yield ratio, humidity, temperature]; nxt: 2 normalised values."""
     H = m['hidden']
     K, R, B = m['lstm']['kernel'], m['lstm']['recurrent'], m['lstm']['bias']
     h = [0.0] * H
@@ -75,14 +75,14 @@ def model_info():
     return {'data': m['data'], 'metrics': m['metrics']} if m else None
 
 
-def predict_yield(crop, past_yields, next_rainfall, next_temp, past_rainfall=None, past_temp=None):
+def predict_yield(crop, past_yields, next_temp, next_humidity, past_temp=None, past_humidity=None):
     """
-    crop           : one of supported_crops()
-    past_yields    : last 5 seasons' yield in t/ha (oldest first)
-    next_rainfall  : expected rainfall (mm) for the coming season
-    next_temp      : expected mean temperature (C)
-    past_rainfall / past_temp : optional 5-season histories; default to the crop's optimum
-    Returns dict with predicted yield (t/ha) and the model's inputs.
+    crop           : crop id from data/terrace_crops.json (e.g. 'tomatoes')
+    past_yields    : last 5 seasons' harvest in kg per m2 of terrace space (oldest first)
+    next_temp      : expected mean temperature (C) of the coming season
+    next_humidity  : expected mean relative humidity (%)
+    past_temp / past_humidity : optional 5-season histories; default to the crop's ideal values
+    Returns the predicted harvest (kg/m2) and its ratio to the crop's typical harvest.
     """
     m = _load()
     if m is None:
@@ -92,15 +92,14 @@ def predict_yield(crop, past_yields, next_rainfall, next_temp, past_rainfall=Non
         raise ValueError(f'unsupported crop: {crop}')
     n = m['seq_len']
     if len(past_yields) != n:
-        raise ValueError(f'need exactly {n} past yields')
-    base, r_opt, t_opt = info['baseline_t_ha'], info['opt_rain_mm'], info['opt_temp_c']
-    past_rainfall = past_rainfall or [r_opt] * n
-    past_temp = past_temp or [t_opt] * n
-    seq = [[past_yields[i] / base, past_rainfall[i] / r_opt, (past_temp[i] - t_opt) / 5.0] for i in range(n)]
-    nxt = [next_rainfall / r_opt, (next_temp - t_opt) / 5.0]
+        raise ValueError(f'need exactly {n} past harvests')
+    base, t_mid, h_mid = info['baseline_kg_m2'], info['temp_mid'], info['hum_mid']
+    past_temp = past_temp or [t_mid] * n
+    past_humidity = past_humidity or [h_mid] * n
+    seq = [[past_yields[i] / base, (past_humidity[i] - h_mid) / 20.0, (past_temp[i] - t_mid) / 5.0] for i in range(n)]
+    nxt = [(next_humidity - h_mid) / 20.0, (next_temp - t_mid) / 5.0]
     ratio = max(0.0, _forward(m, seq, nxt))
-    return {'predicted_t_ha': round(ratio * base, 3), 'baseline_t_ha': base,
-            'ratio_to_baseline': round(ratio, 3)}
+    return {'predicted_kg_m2': round(ratio * base, 3), 'baseline_kg_m2': base, 'ratio_to_baseline': round(ratio, 3)}
 
 
 def test_parity(tol=1e-4):

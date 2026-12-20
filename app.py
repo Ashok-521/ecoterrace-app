@@ -9,25 +9,17 @@ import json
 from werkzeug.utils import secure_filename
 
 try:
-    import pickle
-    import numpy as np
+    import numpy as np      # only the disease-detection route needs numpy / TensorFlow / Pillow
     ML_AVAILABLE = True
 except ImportError:
     ML_AVAILABLE = False
 
-# ── Load ML Models ──────────────────────────────
+# Crop recommender, knowledge base and yield forecaster are pure Python: they run on Render too
+import terrace_kb
+import terrace_recommender
+import yield_lstm
+
 MODEL_DIR = os.path.join(os.path.dirname(__file__), 'models')
-
-def load_model(filename):
-    path = os.path.join(MODEL_DIR, filename)
-    if os.path.exists(path):
-        with open(path, 'rb') as f:
-            return pickle.load(f)
-    return None
-
-crop_rf_model   = load_model('crop_rf_model.pkl') if ML_AVAILABLE else None
-crop_scaler     = load_model('crop_scaler.pkl') if ML_AVAILABLE else None
-crop_label_enc  = load_model('crop_label_encoder.pkl') if ML_AVAILABLE else None
 
 # Disease detection model (lazy load to save memory)
 _disease_model  = None
@@ -506,44 +498,30 @@ def add_comment(post_id):
 
 @app.route('/api/ml-recommend', methods=['POST'])
 def ml_recommend():
-    """Random Forest crop recommendation using soil & weather inputs."""
-    if not ML_AVAILABLE or not crop_rf_model:
-        return jsonify({'success': False, 'message': 'ML model not available on this server. Run locally with scikit-learn installed.'}), 503
-
-    data = request.get_json()
+    """Terrace crop recommendation (Random Forest) from simple inputs:
+    location (live weather), terrace area in sq ft, sunlight and soil type."""
+    if not terrace_recommender.available():
+        return jsonify({'success': False, 'message': 'Recommender model file missing'}), 503
+    data = request.get_json() or {}
     try:
-        N          = float(data.get('N', 90))
-        P          = float(data.get('P', 42))
-        K          = float(data.get('K', 43))
-        ph         = float(data.get('ph', 6.5))
-        rainfall   = float(data.get('rainfall', 200))
-        location   = data.get('location', 'Chennai')
+        location = str(data.get('location', 'Chennai')).strip() or 'Chennai'
+        area = float(data.get('area_sqft', 50))
+        sunlight = str(data.get('sunlight', 'full')).lower()
+        soil = str(data.get('soil', 'loamy')).lower()
+        if area <= 0:
+            return jsonify({'success': False, 'message': 'Terrace area must be above 0 sq ft'}), 400
 
-        weather    = get_weather_data(location)
-        temp       = weather['temperature']
-        humidity   = weather['humidity']
-
-        features   = np.array([[N, P, K, temp, humidity, ph, rainfall]])
-        scaled     = crop_scaler.transform(features)
-        pred_idx   = crop_rf_model.predict(scaled)[0]
-        crop_name  = crop_label_enc.inverse_transform([pred_idx])[0]
-
-        # Top-3 probabilities
-        proba      = crop_rf_model.predict_proba(scaled)[0]
-        top3_idx   = np.argsort(proba)[::-1][:3]
-        top3       = [
-            {'crop': crop_label_enc.inverse_transform([i])[0], 'confidence': round(float(proba[i]) * 100, 1)}
-            for i in top3_idx
-        ]
-
+        weather = get_weather_data(location)
+        result = terrace_recommender.recommend(weather['temperature'], weather['humidity'], sunlight, soil, area)
         return jsonify({
             'success': True,
-            'recommended_crop': crop_name,
-            'top3': top3,
+            'recommendations': result['recommendations'],
+            'note': result['note'],
             'weather': weather,
-            'inputs': {'N': N, 'P': P, 'K': K, 'ph': ph, 'rainfall': rainfall}
+            'inputs': {'location': location, 'area_sqft': area, 'sunlight': sunlight, 'soil': soil},
+            'model': terrace_recommender.model_info(),
         })
-    except Exception as e:
+    except (ValueError, TypeError) as e:
         return jsonify({'success': False, 'message': str(e)}), 400
 
 # ─────────────────────────────────────────────
@@ -669,55 +647,72 @@ def chat():
 # ROUTES - LSTM YIELD PREDICTION (Step 4)
 # ─────────────────────────────────────────────
 
-import yield_lstm  # pure-Python LSTM inference (weights in models/yield_lstm.json)
-
 @app.route('/api/yield-crops', methods=['GET'])
 def yield_crops():
-    """Crops the yield model supports, with typical baseline / optimal weather."""
+    """Terrace crops the yield model supports, with typical harvest per m2."""
     if not yield_lstm.available():
         return jsonify({'success': False, 'message': 'Yield model file missing'}), 503
-    crops = {c: yield_lstm.crop_info(c) for c in yield_lstm.supported_crops()}
+    crops = [{'id': c['id'], 'name': c['name'], 'emoji': c['emoji'], 'typical_kg_m2': c['yield_kg_per_m2']}
+             for c in terrace_kb.load_crops() if yield_lstm.crop_info(c['id'])]
     return jsonify({'success': True, 'crops': crops, 'model': yield_lstm.model_info()})
 
 @app.route('/api/yield-predict', methods=['POST'])
 def yield_predict():
-    """LSTM next-season yield forecast from 5 past seasons + expected weather."""
+    """LSTM harvest forecast for a terrace crop.
+    Needs: crop, area_sqft, sunlight, location (live temperature + humidity).
+    Optional: past_yields = last 5 seasons' harvest in kg/m2; if omitted, a typical history for the
+    garden's sunlight level is used."""
     if not yield_lstm.available():
         return jsonify({'success': False, 'message': 'Yield model file missing'}), 503
     data = request.get_json() or {}
     try:
-        crop = str(data.get('crop', '')).strip().lower()
-        info = yield_lstm.crop_info(crop)
-        if info is None:
-            return jsonify({'success': False, 'message': f'Unsupported crop: {crop}'}), 400
-        past = [float(v) for v in data.get('past_yields', [])]
-        if len(past) != 5 or any(v < 0 for v in past):
-            return jsonify({'success': False, 'message': 'Provide 5 non-negative past yields (t/ha)'}), 400
-        next_rain = float(data.get('next_rainfall', info['opt_rain_mm']))
-        if data.get('next_temp') not in (None, ''):
-            next_temp = float(data['next_temp'])
-            weather = None
-        else:
-            weather = get_weather_data(data.get('location', 'Chennai'))
-            next_temp = float(weather['temperature'])
-        area = float(data.get('area_m2', 0) or 0)
+        crop_id = str(data.get('crop', '')).strip().lower()
+        crop = terrace_kb.get_crop(crop_id)
+        if crop is None or yield_lstm.crop_info(crop_id) is None:
+            return jsonify({'success': False, 'message': f'Unsupported crop: {crop_id}'}), 400
+        area = float(data.get('area_sqft', 50))
+        if area <= 0:
+            return jsonify({'success': False, 'message': 'Terrace area must be above 0 sq ft'}), 400
+        sunlight = str(data.get('sunlight', 'full')).lower()
+        if sunlight not in terrace_kb.SUN_HOURS:
+            return jsonify({'success': False, 'message': "sunlight must be 'full', 'partial' or 'shade'"}), 400
+        sun_h = terrace_kb.SUN_HOURS[sunlight]
+        base = crop['yield_kg_per_m2']
 
-        result = yield_lstm.predict_yield(crop, past, next_rain, next_temp)
-        pred = result['predicted_t_ha']
-        out = {
-            'success': True, 'crop': crop,
-            'predicted_t_ha': pred,
-            'baseline_t_ha': result['baseline_t_ha'],
-            'vs_baseline_pct': round((result['ratio_to_baseline'] - 1) * 100, 1),
-            'inputs': {'past_yields': past, 'next_rainfall': next_rain, 'next_temp': next_temp},
-            'weather': weather,
+        raw_past = data.get('past_yields')
+        if raw_past:
+            past = [float(v) for v in raw_past]
+            if len(past) != 5 or any(v < 0 for v in past):
+                return jsonify({'success': False, 'message': 'Provide 5 non-negative past harvests (kg/m²)'}), 400
+            history_source = 'your own harvest records'
+        else:
+            sun = terrace_kb.sun_score(crop, sun_h)
+            past = [round(base * sun * f, 3) for f in (0.97, 0.99, 1.0, 0.98, 1.0)]
+            history_source = 'typical harvest for ' + {'full': 'full sun', 'partial': 'partial sun', 'shade': 'a shaded garden'}[sunlight]
+
+        location = str(data.get('location', 'Chennai')).strip() or 'Chennai'
+        weather = get_weather_data(location)
+        temp, hum = float(weather['temperature']), float(weather['humidity'])
+
+        result = yield_lstm.predict_yield(crop_id, past, temp, hum)
+        kg_m2 = result['predicted_kg_m2']
+        warning = None
+        if not (crop['temp_min'] <= temp <= crop['temp_max']):
+            warning = (f"{temp:.0f}°C is outside what {crop['name']} can tolerate "
+                       f"({crop['temp_min']}–{crop['temp_max']}°C), so this forecast is unreliable.")
+        return jsonify({
+            'success': True, 'crop': crop_id, 'name': crop['name'], 'emoji': crop['emoji'],
+            'predicted_kg_m2': kg_m2,
+            'typical_kg_m2': base,
+            'vs_typical_pct': round((result['ratio_to_baseline'] - 1) * 100, 1),
+            'estimated_total_kg': round(kg_m2 * area / terrace_kb.SQFT_PER_M2, 1),
+            'area_sqft': area,
+            'days_to_harvest': crop['days_to_harvest'],
+            'history_source': history_source,
+            'inputs': {'past_yields': past, 'temperature': temp, 'humidity': hum, 'sunlight': sunlight},
+            'weather': weather, 'warning': warning,
             'model': yield_lstm.model_info(),
-        }
-        if area > 0:
-            # 1 t/ha = 0.1 kg/m2 (open-field basis; container beds will differ)
-            out['estimated_kg'] = round(pred * 0.1 * area, 1)
-            out['area_m2'] = area
-        return jsonify(out)
+        })
     except (ValueError, TypeError) as e:
         return jsonify({'success': False, 'message': str(e)}), 400
 
