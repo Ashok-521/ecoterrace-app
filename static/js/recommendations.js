@@ -20,8 +20,11 @@ async function getRecommendations() {
     if (data.success) {
       renderWeather(data.weather, 'weatherInfo');
       renderCrops(data.recommended_crops, 'cropCards');
+      showRecNote('cropCards', data.note);
       document.getElementById('recResults').style.display = 'block';
       document.getElementById('recResults').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      alert(data.message || 'Could not get recommendations. Check your inputs.');
     }
   } catch (err) {
     console.error(err);
@@ -50,7 +53,7 @@ function renderCrops(crops, containerId) {
     <div class="crop-card">
       <div class="crop-card-emoji">${c.emoji}</div>
       <div class="crop-card-name">${c.name}</div>
-      <div class="crop-card-score">✅ ${c.success_probability}% success rate</div>
+      <div class="crop-card-score">✅ ${c.success_probability}% fit for your terrace</div>
       <div class="crop-card-desc">${c.description}</div>
       <div class="crop-card-tags">
         <span class="tag">⏱ ${c.days_to_harvest} days</span>
@@ -75,4 +78,18 @@ function addToGarden(cropName) {
   }).then(() => {
     alert(`🌱 ${cropName} added to your garden!`);
   });
+}
+
+// Warning line above the crop cards (e.g. "nothing fits your terrace well")
+function showRecNote(gridId, note) {
+  const grid = document.getElementById(gridId);
+  let el = document.getElementById(gridId + 'Note');
+  if (!el) {
+    el = document.createElement('p');
+    el.id = gridId + 'Note';
+    el.style.cssText = 'margin:0 0 .75rem;padding:.6rem .8rem;border-radius:8px;background:#fff7e0;color:#7a5b00;font-size:.9rem';
+    grid.parentNode.insertBefore(el, grid);
+  }
+  el.textContent = note ? '⚠️ ' + note : '';
+  el.style.display = note ? 'block' : 'none';
 }

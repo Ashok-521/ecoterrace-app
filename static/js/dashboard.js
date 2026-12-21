@@ -217,9 +217,13 @@ async function getDashRecommendations() {
   if (data.success) {
     renderDashWeather(data.weather);
     renderDashCrops(data.recommended_crops);
+    showRecNote('dCropCards', data.note);
     document.getElementById('dRecResults').style.display = 'block';
+  } else {
+    alert(data.message || 'Could not get recommendations. Check your inputs.');
   }
 }
+
 
 function renderDashWeather(w) {
   const el = document.getElementById('dWeatherInfo');
@@ -237,7 +241,7 @@ function renderDashCrops(crops) {
     <div class="crop-card">
       <div class="crop-card-emoji">${c.emoji}</div>
       <div class="crop-card-name">${c.name}</div>
-      <div class="crop-card-score">✅ ${c.success_probability}% success</div>
+      <div class="crop-card-score">✅ ${c.success_probability}% fit</div>
       <div class="crop-card-desc">${c.description}</div>
       <div class="crop-card-tags">
         <span class="tag">⏱ ${c.days_to_harvest}d</span>
@@ -254,3 +258,56 @@ function showTabDirect(name) {
   document.getElementById('tab-' + name).classList.add('active');
   if (name === 'mygarden') loadGarden();
 }
+
+// ── Harvest forecast (LSTM) on the Yield tab ──
+async function loadForecastCrops() {
+  const sel = document.getElementById('fcCrop');
+  if (!sel || sel.options.length) return;
+  try {
+    const data = await (await fetch('/api/yield-crops')).json();
+    data.crops.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.name;
+      o.textContent = c.emoji + ' ' + c.name;
+      sel.appendChild(o);
+    });
+  } catch (e) {}
+}
+
+async function forecastHarvest() {
+  const err = document.getElementById('fcError');
+  const box = document.getElementById('fcResult');
+  err.style.display = 'none';
+  box.style.display = 'none';
+  const payload = {
+    crop: document.getElementById('fcCrop').value,
+    area_sqft: parseFloat(document.getElementById('fcArea').value),
+    sunlight: document.getElementById('fcSun').value,
+    location: document.getElementById('fcLoc').value || 'Chennai'
+  };
+  try {
+    const res = await fetch('/api/yield-predict', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (!d.success) { err.textContent = d.message || 'Could not forecast.'; err.style.display = 'block'; return; }
+    document.getElementById('fcTotal').textContent = d.estimated_total_kg + ' kg';
+    document.getElementById('fcDetail').textContent =
+      '≈ ' + d.predicted_kg_m2 + ' kg per m² from ' + d.area_sqft + ' sq ft · ready in about ' + d.days_to_harvest + ' days';
+    const sign = d.vs_typical_pct >= 0 ? '+' : '';
+    document.getElementById('fcVs').textContent =
+      d.emoji + ' ' + d.name + ': ' + sign + d.vs_typical_pct + '% vs a typical terrace (' + d.typical_kg_m2 + ' kg/m²)';
+    const warn = document.getElementById('fcWarn');
+    warn.textContent = d.warning ? '⚠️ ' + d.warning : '';
+    warn.style.display = d.warning ? 'block' : 'none';
+    const m = d.model;
+    document.getElementById('fcNote').textContent = 'History used: ' + d.history_source + '. ' +
+      (m ? 'LSTM trained on ' + m.data + ' data · test error ' + m.metrics.mape_pct + '%.' : '');
+    box.style.display = 'block';
+  } catch (e) {
+    err.textContent = 'Server error: ' + e.message;
+    err.style.display = 'block';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadForecastCrops);

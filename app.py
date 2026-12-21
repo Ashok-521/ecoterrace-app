@@ -413,11 +413,37 @@ def get_recommendations():
     location = data.get('location', 'Chennai')
     size = data.get('size', 50)
 
+    # v2: the home page and dashboard use the Random Forest terrace recommender.
+    # Same response shape as v1 so the existing front end keeps working.
+    if terrace_recommender.available():
+        try:
+            area = float(size)
+            if area <= 0:
+                raise ValueError('Terrace area must be above 0 sq ft')
+            soil_ml = str(soil).lower()
+            if soil_ml not in terrace_kb.SOILS:          # "Not sure" -> loamy
+                soil_ml = 'loamy'
+            weather = get_weather_data(str(location).strip() or 'Chennai')
+            result = terrace_recommender.recommend(
+                weather['temperature'], weather['humidity'], str(sunlight).lower(), soil_ml, area)
+            crops = [{
+                'name': r['name'], 'emoji': r['emoji'],
+                'success_probability': round(r['conditions_fit_pct']),
+                'description': '; '.join(r['why']) or 'Suits your terrace conditions',
+                'days_to_harvest': r['days_to_harvest'],
+                'water_needs': r['water_needs'], 'difficulty': r['difficulty'],
+            } for r in result['recommendations']]
+            return jsonify({'success': True, 'recommended_crops': crops, 'weather': weather,
+                            'note': result['note'], 'engine': 'random-forest'})
+        except (ValueError, TypeError) as e:
+            return jsonify({'success': False, 'message': str(e)}), 400
+
     recommended_crops, weather = ai_recommendation_engine(soil, sunlight, location, size)
     return jsonify({
         'success': True,
         'recommended_crops': recommended_crops,
-        'weather': weather
+        'weather': weather,
+        'engine': 'rules'
     })
 
 @app.route('/api/crops', methods=['GET'])
