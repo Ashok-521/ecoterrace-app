@@ -1,0 +1,7 @@
+{
+ "test_accuracy_pct": 95.74,
+ "macro_f1": 0.9449,
+ "classes": 38,
+ "train_images": 39110,
+ "dataset": "BrandonFors/Plant-Diseases-PlantVillage-Dataset (PlantVillage), train/validation/test split"
+}

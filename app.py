@@ -648,6 +648,13 @@ def ml_recommend():
 # ROUTES - DISEASE DETECTION API (v2)
 # ─────────────────────────────────────────────
 
+def _pretty_class(label):
+    """'Pepper,_bell___Bacterial_spot' -> ('Pepper, bell', 'Bacterial spot')."""
+    plant, _, condition = label.partition('___')
+    clean = lambda s: ' '.join(s.replace('_', ' ').split())
+    return clean(plant), clean(condition)
+
+
 @app.route('/api/disease-detect', methods=['POST'])
 def disease_detect():
     """MobileNetV2 CNN plant disease detection from uploaded image."""
@@ -660,7 +667,7 @@ def disease_detect():
 
     model, classes = get_disease_model()
     if model is None:
-        return jsonify({'success': False, 'message': 'Disease model not loaded'}), 500
+        return jsonify({'success': False, 'message': 'Disease detection is not available on this server yet. It runs in the local version of the app.'}), 503
 
     try:
         import tensorflow as tf
@@ -677,18 +684,27 @@ def disease_detect():
         predictions = model.predict(img_array, verbose=0)[0]
         top3_idx = np.argsort(predictions)[::-1][:3]
 
-        top3 = [
-            {
-                'disease': classes[i].replace('___', ' - ').replace('_', ' '),
+        top3 = []
+        for i in top3_idx:
+            plant, condition = _pretty_class(classes[i])
+            top3.append({
+                'disease': f'{plant} - {condition}',
                 'confidence': round(float(predictions[i]) * 100, 1),
-                'plant': classes[i].split('___')[0],
-                'condition': classes[i].split('___')[1].replace('_', ' ')
-            }
-            for i in top3_idx
-        ]
+                'plant': plant,
+                'condition': condition,
+            })
 
         result = top3[0]
-        is_healthy = 'healthy' in result['disease'].lower()
+        is_healthy = 'healthy' in result['condition'].lower()
+        low_confidence = result['confidence'] < 60
+
+        if low_confidence:
+            advice = ('The model is not sure about this photo. Retake it in good light with one leaf filling '
+                      'the frame, and check the other likely matches below.')
+        elif is_healthy:
+            advice = 'No treatment needed.'
+        else:
+            advice = f"Detected {result['condition']} in {result['plant']}. Consult an agricultural expert."
 
         return jsonify({
             'success': True,
@@ -697,9 +713,11 @@ def disease_detect():
             'condition': result['condition'],
             'confidence': result['confidence'],
             'is_healthy': is_healthy,
+            'low_confidence': low_confidence,
             'top3': top3,
-            'recommendation': 'No treatment needed.' if is_healthy
-                              else f"Detected {result['condition']} in {result['plant']}. Consult an agricultural expert."
+            'recommendation': advice,
+            'note': 'The model knows 14 crops from the PlantVillage dataset (for example tomato, bell pepper, '
+                    'potato). It has not been trained on chilli, spinach, lettuce or coriander.'
         })
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
