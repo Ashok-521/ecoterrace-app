@@ -45,8 +45,9 @@ def build_response(predictions, classes):
     low_confidence = result['confidence'] < 60
 
     if low_confidence:
-        advice = ('The model is not sure about this photo. Retake it in good light with one leaf '
-                  'filling the frame, and check the other likely matches below.')
+        advice = ("I can't say what this is. It may not be one of the crops I know "
+                  "(tomato, potato, bell pepper, corn, grape, apple and a few more), or the photo may be unclear. "
+                  "Try one leaf, close up, in good light. I can't detect pests, holes or nutrient problems.")
     elif is_healthy:
         advice = 'No treatment needed.'
     else:

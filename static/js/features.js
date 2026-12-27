@@ -49,7 +49,7 @@ async function analyseDisease() {
 
     const color = data.low_confidence ? '#f4a261' : (data.is_healthy ? '#2d6a4f' : '#e76f51');
     const emoji = data.low_confidence ? '❓' : (data.is_healthy ? '✅' : '⚠️');
-    const title = data.low_confidence ? 'Not sure about this photo' : data.disease;
+    const title = data.low_confidence ? 'Cannot tell from this photo' : data.disease;
     const top3 = (data.top3 || []).map(t =>
       '<li style="font-size:0.85rem;color:var(--text-muted)">→ ' + _esc(t.disease) + ' · ' + _esc(t.confidence) + '%</li>'
     ).join('');
@@ -58,7 +58,7 @@ async function analyseDisease() {
       <div style="border-left: 4px solid ${color}; padding-left: 1rem;">
         <div style="font-size:1.4rem;margin-bottom:0.5rem">${emoji} <strong style="color:${color}">${_esc(title)}</strong></div>
         <p style="color:var(--text);margin-bottom:1rem;font-size:0.9rem">${_esc(data.recommendation)}</p>
-        <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin-bottom:0.5rem">Top matches:</div>
+        <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin-bottom:0.5rem">${data.low_confidence ? 'Closest guesses (not reliable):' : 'Top matches:'}</div>
         <ul style="list-style:none;display:flex;flex-direction:column;gap:0.4rem">${top3}</ul>
         <div style="margin-top:1rem;font-size:0.75rem;color:var(--text-muted);font-style:italic">
           🤖 Confidence: ${_esc(data.confidence)}% · MobileNetV2 trained on PlantVillage

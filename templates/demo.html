@@ -616,8 +616,10 @@ async function detectDisease() {
         spinner.classList.remove('show');
 
         if (data.success) {
-            document.getElementById('disease-name').textContent = data.disease;
-            document.getElementById('disease-badge').innerHTML = data.is_healthy
+            document.getElementById('disease-name').textContent = data.low_confidence ? 'Cannot tell from this photo' : data.disease;
+            document.getElementById('disease-badge').innerHTML = data.low_confidence
+                ? '<span class="badge-disease">❓ Not sure</span>'
+                : data.is_healthy
                 ? '<span class="badge-healthy">✅ Healthy Plant</span>'
                 : '<span class="badge-disease">⚠️ Disease Detected</span>';
             document.getElementById('disease-rec').textContent = data.recommendation;
