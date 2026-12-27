@@ -5,6 +5,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
 import requests
 import os
+import time
 import json
 from werkzeug.utils import secure_filename
 
@@ -728,16 +729,39 @@ def chat():
             'generationConfig': {'temperature': 0.7, 'maxOutputTokens': 512}
         }
 
-        url = f'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={GEMINI_API_KEY}'
-        resp = requests.post(url, json=payload, timeout=20)
-        resp_json = resp.json()
+        # Gemini is sometimes "busy" (503/429). Retry once, then try a backup model.
+        primary  = os.environ.get('GEMINI_MODEL', 'gemini-3.8-flash')
+        backup   = os.environ.get('GEMINI_FALLBACK_MODEL', 'gemini-2.5-flash')
+        attempts = [primary, primary, backup]
+        last_err = 'API error'
+        for i, model_name in enumerate(attempts):
+            url = f'https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY}'
+            try:
+                resp = requests.post(url, json=payload, timeout=10)
+                resp_json = resp.json()
+            except Exception as e:
+                last_err = 'network problem'
+                time.sleep(1)
+                continue
+            if resp.status_code == 200:
+                try:
+                    reply = resp_json['candidates'][0]['content']['parts'][0]['text']
+                    return jsonify({'success': True, 'response': reply})
+                except (KeyError, IndexError):
+                    last_err = 'empty answer'
+                    continue
+            last_err = resp_json.get('error', {}).get('message', 'API error')
+            if resp.status_code in (429, 500, 503) and i < len(attempts) - 1:
+                time.sleep(1)
+                continue
+            if resp.status_code in (404, 400) and i < len(attempts) - 1:
+                continue   # bad model name: go on to the backup
+            break
 
-        if resp.status_code != 200:
-            err = resp_json.get('error', {}).get('message', 'API error')
-            return jsonify({'success': False, 'message': f'Gemini error: {err}'}), 500
-
-        reply = resp_json['candidates'][0]['content']['parts'][0]['text']
-        return jsonify({'success': True, 'response': reply})
+        busy = any(w in last_err.lower() for w in ('demand', 'overload', 'quota', 'unavailable', 'try again'))
+        msg = ('EcoBot is very busy right now (Google\'s AI service is overloaded). Please send your question again in a few seconds.'
+               if busy else f'Gemini error: {last_err}')
+        return jsonify({'success': False, 'message': msg}), 503
 
     except Exception as e:
         return jsonify({'success': False, 'message': f'Chat error: {str(e)}'}), 500
