@@ -623,6 +623,12 @@ async function detectDisease() {
                 ? '<span class="badge-healthy">✅ Healthy Plant</span>'
                 : '<span class="badge-disease">⚠️ Disease Detected</span>';
             document.getElementById('disease-rec').textContent = data.recommendation;
+            if (data.care_tips && data.care_tips.length) {
+                const ul = document.createElement('ul');
+                ul.style.cssText = 'margin:8px 0 0 18px;padding:0';
+                data.care_tips.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+                document.getElementById('disease-rec').appendChild(ul);
+            }
 
             document.getElementById('disease-top3').innerHTML = data.top3.map(t => `
                 <div class="crop-item">

@@ -14,6 +14,63 @@ NOTE = ('The model knows 14 crops from the PlantVillage dataset (for example tom
         'potato). It has not been trained on chilli, spinach, lettuce or coriander.')
 
 
+FUNGAL = ["Remove and bin affected leaves (do not compost them).",
+          "Water at the soil level in the morning; keep leaves dry.",
+          "Give plants space and airflow; stake or prune crowded growth."]
+
+CARE_TIPS = {
+    'Early blight': ["Remove the lower spotted leaves first and bin them.",
+                     "Spray a copper-based or neem oil fungicide every 7-10 days, as the label says.",
+                     "Mulch the soil so rain does not splash spores onto leaves.",
+                     "Water at the base in the morning; rotate crops next season."],
+    'Late blight': ["Act fast: this spreads in cool, wet weather. Remove badly infected plants and bin them.",
+                    "Spray a copper-based fungicide on the healthy plants nearby.",
+                    "Never water overhead; keep leaves dry and the area airy.",
+                    "Do not compost infected plants."],
+    'Septoria leaf spot': FUNGAL + ["Spray copper or neem oil fungicide every 7-10 days."],
+    'Target Spot': FUNGAL + ["Spray copper or neem oil fungicide if it keeps spreading."],
+    'Leaf Mold': ["Reduce humidity: open the area up and avoid crowding.",
+                  "Remove affected leaves and water only at the soil level.",
+                  "Spray neem oil or a copper fungicide if it spreads."],
+    'Bacterial spot': ["Remove spotted leaves and avoid touching wet plants (it spreads on hands and tools).",
+                       "Spray a copper-based bactericide as the label says.",
+                       "Water at the base only; never overhead.",
+                       "Use clean seed and rotate crops next season."],
+    'Spider mites Two-spotted spider mite': ["Spray the undersides of leaves with a strong jet of water.",
+                                             "Spray neem oil or insecticidal soap every 3-4 days for 2 weeks.",
+                                             "Keep plants well watered; mites love hot, dry conditions."],
+    'Tomato Yellow Leaf Curl Virus': ["There is no cure. Remove and bin the infected plant so it does not spread.",
+                                      "The virus is spread by whiteflies: use yellow sticky traps and neem oil spray.",
+                                      "Cover young plants with insect net; plant resistant varieties next time."],
+    'Tomato mosaic virus': ["There is no cure. Remove and bin the infected plant.",
+                            "Wash hands and tools with soap before touching other plants.",
+                            "Do not smoke or handle tobacco near plants; use resistant varieties next time."],
+    'Powdery mildew': ["Remove badly affected leaves.",
+                       "Spray neem oil or a milk-water mix (1 part milk to 9 parts water) weekly.",
+                       "Improve airflow and give the plant more sunlight; avoid overhead watering."],
+    'Apple scab': FUNGAL + ["Clean up fallen leaves in autumn; spray copper or sulphur if needed."],
+    'Black rot': FUNGAL + ["Remove mummified fruit and infected shoots; spray copper if it spreads."],
+    'Cedar apple rust': FUNGAL + ["Remove nearby juniper or cedar if you can; spray sulphur or copper early in the season."],
+    'Cercospora leaf spot Gray leaf spot': FUNGAL + ["Rotate crops and clear old plant debris after harvest."],
+    'Common rust': FUNGAL + ["Plant resistant varieties next time; spray sulphur if it spreads."],
+    'Northern Leaf Blight': FUNGAL + ["Rotate crops and clear old plant debris after harvest."],
+    'Esca (Black Measles)': ["Prune out infected wood in dry weather and burn or bin it.",
+                             "Disinfect pruning tools between cuts.",
+                             "There is no cure; talk to a local agriculture officer for older vines."],
+    'Leaf blight (Isariopsis Leaf Spot)': FUNGAL + ["Spray copper-based fungicide if it spreads."],
+    'Haunglongbing (Citrus greening)': ["There is no cure. It is spread by psyllid insects.",
+                                        "Contact your local agriculture or horticulture office; infected trees are usually removed.",
+                                        "Control psyllids with neem oil and buy only certified healthy saplings."],
+    'Leaf scorch': FUNGAL + ["Remove old and infected leaves after harvest; do not over-fertilise with nitrogen."],
+}
+
+HEALTHY_TIPS = ["Keep a regular watering routine; water at the base, not on leaves.",
+                "Check leaf undersides weekly for pests or early spots.",
+                "Feed with compost or organic fertiliser every 2-3 weeks."]
+
+TIPS_NOTE = 'General organic advice. For a severe or fast-spreading problem, ask your local agriculture office.'
+
+
 def pretty_class(label):
     """'Pepper,_bell___Bacterial_spot' -> ('Pepper, bell', 'Bacterial spot')."""
     plant, _, condition = label.partition('___')
@@ -51,7 +108,9 @@ def build_response(predictions, classes):
     elif is_healthy:
         advice = 'No treatment needed.'
     else:
-        advice = f"Detected {result['condition']} in {result['plant']}. Consult an agricultural expert."
+        advice = f"Detected {result['condition']} in {result['plant']}."
+
+    care_tips = [] if low_confidence else (HEALTHY_TIPS if is_healthy else CARE_TIPS.get(result['condition'], []))
 
     return {
         'success': True,
@@ -63,5 +122,7 @@ def build_response(predictions, classes):
         'low_confidence': low_confidence,
         'top3': top3,
         'recommendation': advice,
+        'care_tips': care_tips,
+        'tips_note': TIPS_NOTE if care_tips and not is_healthy else '',
         'note': NOTE,
     }

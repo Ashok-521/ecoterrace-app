@@ -54,11 +54,16 @@ async function analyseDisease() {
       '<li style="font-size:0.85rem;color:var(--text-muted)">→ ' + _esc(t.disease) + ' · ' + _esc(t.confidence) + '%</li>'
     ).join('');
 
+    const tipsHtml = (data.care_tips && data.care_tips.length)
+      ? '<div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin:1rem 0 0.5rem">🌱 What to do:</div><ul style="list-style:none;display:flex;flex-direction:column;gap:0.4rem">' + data.care_tips.map(t => '<li style="font-size:0.85rem;color:var(--text-muted)">→ ' + _esc(t) + '</li>').join('') + '</ul><div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.4rem">' + _esc(data.tips_note || '') + '</div>'
+      : '';
+
     resultEl.innerHTML = `
       <div style="border-left: 4px solid ${color}; padding-left: 1rem;">
         <div style="font-size:1.4rem;margin-bottom:0.5rem">${emoji} <strong style="color:${color}">${_esc(title)}</strong></div>
         <p style="color:var(--text);margin-bottom:1rem;font-size:0.9rem">${_esc(data.recommendation)}</p>
-        <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin-bottom:0.5rem">${data.low_confidence ? 'Closest guesses (not reliable):' : 'Top matches:'}</div>
+        ${tipsHtml}
+        <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin:1rem 0 0.5rem">${data.low_confidence ? 'Closest guesses (not reliable):' : 'Top matches:'}</div>
         <ul style="list-style:none;display:flex;flex-direction:column;gap:0.4rem">${top3}</ul>
         <div style="margin-top:1rem;font-size:0.75rem;color:var(--text-muted);font-style:italic">
           🤖 Confidence: ${_esc(data.confidence)}% · MobileNetV2 trained on PlantVillage
