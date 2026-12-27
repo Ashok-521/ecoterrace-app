@@ -731,9 +731,10 @@ def chat():
 
         # Gemini is sometimes "busy" (503/429). Retry once, then try a backup model.
         primary  = os.environ.get('GEMINI_MODEL', 'gemini-3.8-flash')
-        backup   = os.environ.get('GEMINI_FALLBACK_MODEL', 'gemini-2.5-flash')
+        backup   = os.environ.get('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash-lite')
         attempts = [primary, primary, backup]
         last_err = 'API error'
+        primary_err = None
         for i, model_name in enumerate(attempts):
             url = f'https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY}'
             try:
@@ -751,6 +752,8 @@ def chat():
                     last_err = 'empty answer'
                     continue
             last_err = resp_json.get('error', {}).get('message', 'API error')
+            if model_name == primary:
+                primary_err = last_err
             if resp.status_code in (429, 500, 503) and i < len(attempts) - 1:
                 time.sleep(1)
                 continue
@@ -758,6 +761,7 @@ def chat():
                 continue   # bad model name: go on to the backup
             break
 
+        last_err = primary_err or last_err   # report the main model's problem, not the backup's
         busy = any(w in last_err.lower() for w in ('demand', 'overload', 'quota', 'unavailable', 'try again'))
         msg = ('EcoBot is very busy right now (Google\'s AI service is overloaded). Please send your question again in a few seconds.'
                if busy else f'Gemini error: {last_err}')
