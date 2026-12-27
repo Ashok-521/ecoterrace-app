@@ -648,13 +648,6 @@ def ml_recommend():
 # ROUTES - DISEASE DETECTION API (v2)
 # ─────────────────────────────────────────────
 
-def _pretty_class(label):
-    """'Pepper,_bell___Bacterial_spot' -> ('Pepper, bell', 'Bacterial spot')."""
-    plant, _, condition = label.partition('___')
-    clean = lambda s: ' '.join(s.replace('_', ' ').split())
-    return clean(plant), clean(condition)
-
-
 @app.route('/api/disease-detect', methods=['POST'])
 def disease_detect():
     """MobileNetV2 CNN plant disease detection from uploaded image."""
@@ -665,60 +658,28 @@ def disease_detect():
     if file.filename == '' or not allowed_file(file.filename):
         return jsonify({'success': False, 'message': 'Invalid file type'}), 400
 
+    img_bytes = file.read()
+
     model, classes = get_disease_model()
     if model is None:
-        return jsonify({'success': False, 'message': 'Disease detection is not available on this server yet. It runs in the local version of the app.'}), 503
+        # Render cannot run TensorFlow, so use the separate model service if one is set up.
+        api_url = os.environ.get('DISEASE_API_URL', '').strip()
+        if api_url:
+            try:
+                r = requests.post(api_url.rstrip('/') + '/predict',
+                                  files={'image': (secure_filename(file.filename) or 'leaf.jpg', img_bytes)},
+                                  timeout=60)
+                return jsonify(r.json()), r.status_code
+            except Exception as e:
+                return jsonify({'success': False,
+                                'message': 'The disease detection service is not reachable right now. Please try again in a minute.'}), 503
+        return jsonify({'success': False,
+                        'message': 'Disease detection is not available on this server yet. It runs in the local version of the app.'}), 503
 
     try:
-        import tensorflow as tf
-        from PIL import Image
-        import io
-
-        # Read and preprocess image
-        img_bytes = file.read()
-        img = Image.open(io.BytesIO(img_bytes)).convert('RGB').resize((224, 224))
-        img_array = np.array(img) / 255.0
-        img_array = np.expand_dims(img_array, axis=0)
-
-        # Predict
-        predictions = model.predict(img_array, verbose=0)[0]
-        top3_idx = np.argsort(predictions)[::-1][:3]
-
-        top3 = []
-        for i in top3_idx:
-            plant, condition = _pretty_class(classes[i])
-            top3.append({
-                'disease': f'{plant} - {condition}',
-                'confidence': round(float(predictions[i]) * 100, 1),
-                'plant': plant,
-                'condition': condition,
-            })
-
-        result = top3[0]
-        is_healthy = 'healthy' in result['condition'].lower()
-        low_confidence = result['confidence'] < 60
-
-        if low_confidence:
-            advice = ('The model is not sure about this photo. Retake it in good light with one leaf filling '
-                      'the frame, and check the other likely matches below.')
-        elif is_healthy:
-            advice = 'No treatment needed.'
-        else:
-            advice = f"Detected {result['condition']} in {result['plant']}. Consult an agricultural expert."
-
-        return jsonify({
-            'success': True,
-            'disease': result['disease'],
-            'plant': result['plant'],
-            'condition': result['condition'],
-            'confidence': result['confidence'],
-            'is_healthy': is_healthy,
-            'low_confidence': low_confidence,
-            'top3': top3,
-            'recommendation': advice,
-            'note': 'The model knows 14 crops from the PlantVillage dataset (for example tomato, bell pepper, '
-                    'potato). It has not been trained on chilli, spinach, lettuce or coriander.'
-        })
+        import disease_infer
+        predictions = model.predict(disease_infer.prepare_image(img_bytes), verbose=0)[0]
+        return jsonify(disease_infer.build_response(predictions, classes))
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 

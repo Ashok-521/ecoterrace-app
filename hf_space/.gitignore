@@ -1,0 +1,4 @@
+plant_disease_model.h5
+disease_classes.json
+disease_infer.py
+__pycache__/
