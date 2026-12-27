@@ -18,7 +18,11 @@ function previewDisease(event) {
   reader.readAsDataURL(file);
 }
 
-function analyseDisease() {
+function _esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function analyseDisease() {
   const file = document.getElementById('diseaseFile').files[0];
   const resultEl = document.getElementById('diseaseResult');
 
@@ -28,60 +32,43 @@ function analyseDisease() {
   }
 
   resultEl.style.display = 'block';
-  resultEl.innerHTML = '<p style="color:var(--text-muted);text-align:center">🔍 Analysing your plant...</p>';
+  resultEl.innerHTML = '<p style="color:var(--text-muted);text-align:center">🔍 Analysing your plant... the first photo can take up to a minute while the AI service wakes up.</p>';
 
-  // Simulate AI analysis with realistic results
-  setTimeout(() => {
-    const results = [
-      {
-        status: 'healthy',
-        emoji: '✅',
-        title: 'Healthy Plant!',
-        color: '#2d6a4f',
-        desc: 'Your plant looks great! No signs of disease or pest damage detected.',
-        tips: ['Continue regular watering schedule', 'Ensure adequate sunlight', 'Add compost every 2 weeks']
-      },
-      {
-        status: 'disease',
-        emoji: '⚠️',
-        title: 'Powdery Mildew Detected',
-        color: '#e76f51',
-        desc: 'White powdery spots detected on leaves. This is a fungal infection common in humid conditions.',
-        tips: ['Remove affected leaves immediately', 'Spray neem oil solution (5ml per litre)', 'Improve air circulation around plant', 'Avoid overhead watering']
-      },
-      {
-        status: 'pest',
-        emoji: '🐛',
-        title: 'Pest Damage Detected',
-        color: '#f4a261',
-        desc: 'Signs of insect feeding detected. Likely aphids or spider mites on the leaves.',
-        tips: ['Spray diluted soap water on leaves', 'Use neem oil spray every 3 days', 'Introduce ladybugs as natural predators', 'Check undersides of leaves daily']
-      },
-      {
-        status: 'nutrient',
-        emoji: '💛',
-        title: 'Nutrient Deficiency',
-        color: '#f4a261',
-        desc: 'Yellowing of leaves suggests nitrogen or iron deficiency in the soil.',
-        tips: ['Add organic compost to soil', 'Use balanced NPK fertilizer (10-10-10)', 'Check soil pH — should be 6.0-7.0', 'Water regularly to help nutrient absorption']
-      }
-    ];
+  try {
+    const fd = new FormData();
+    fd.append('image', file);
+    const res = await fetch('/api/disease-detect', { method: 'POST', body: fd });
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
 
-    const result = results[Math.floor(Math.random() * results.length)];
+    if (!data || !data.success) {
+      const msg = (data && data.message) ? data.message : 'Could not analyse the photo. Please try again.';
+      resultEl.innerHTML = '<p style="color:#e76f51;text-align:center">⚠️ ' + _esc(msg) + '</p>';
+      return;
+    }
+
+    const color = data.low_confidence ? '#f4a261' : (data.is_healthy ? '#2d6a4f' : '#e76f51');
+    const emoji = data.low_confidence ? '❓' : (data.is_healthy ? '✅' : '⚠️');
+    const title = data.low_confidence ? 'Not sure about this photo' : data.disease;
+    const top3 = (data.top3 || []).map(t =>
+      '<li style="font-size:0.85rem;color:var(--text-muted)">→ ' + _esc(t.disease) + ' · ' + _esc(t.confidence) + '%</li>'
+    ).join('');
+
     resultEl.innerHTML = `
-      <div style="border-left: 4px solid ${result.color}; padding-left: 1rem;">
-        <div style="font-size:1.5rem;margin-bottom:0.5rem">${result.emoji} <strong style="color:${result.color}">${result.title}</strong></div>
-        <p style="color:var(--text);margin-bottom:1rem;font-size:0.9rem">${result.desc}</p>
-        <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin-bottom:0.5rem">Recommended Actions:</div>
-        <ul style="list-style:none;display:flex;flex-direction:column;gap:0.4rem">
-          ${result.tips.map(t => `<li style="font-size:0.85rem;color:var(--text-muted)">→ ${t}</li>`).join('')}
-        </ul>
+      <div style="border-left: 4px solid ${color}; padding-left: 1rem;">
+        <div style="font-size:1.4rem;margin-bottom:0.5rem">${emoji} <strong style="color:${color}">${_esc(title)}</strong></div>
+        <p style="color:var(--text);margin-bottom:1rem;font-size:0.9rem">${_esc(data.recommendation)}</p>
+        <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin-bottom:0.5rem">Top matches:</div>
+        <ul style="list-style:none;display:flex;flex-direction:column;gap:0.4rem">${top3}</ul>
         <div style="margin-top:1rem;font-size:0.75rem;color:var(--text-muted);font-style:italic">
-          🤖 Confidence: ${Math.floor(Math.random() * 8 + 88)}% · Powered by EcoTerrace Vision AI
+          🤖 Confidence: ${_esc(data.confidence)}% · MobileNetV2 trained on PlantVillage
         </div>
+        <div style="margin-top:0.5rem;font-size:0.72rem;color:var(--text-muted)">${_esc(data.note || '')}</div>
       </div>
     `;
-  }, 2000);
+  } catch (e) {
+    resultEl.innerHTML = '<p style="color:#e76f51;text-align:center">⚠️ Network problem. Please try again.</p>';
+  }
 }
 
 // ── Smart Reminders ──

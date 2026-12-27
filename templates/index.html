@@ -92,7 +92,7 @@
       <div class="feature-card clickable" onclick="openFeature('disease')">
         <div class="feature-icon">🔬</div>
         <h3>Disease Detection</h3>
-        <p>Camera-based plant disease detection with 92% accuracy powered by computer vision.</p>
+        <p>Upload a leaf photo and a trained MobileNetV2 model (PlantVillage, 14 crops incl. tomato) names the disease.</p>
         <span class="feature-link">Explore →</span>
       </div>
       <div class="feature-card clickable" onclick="openFeature('reminders')">
@@ -171,15 +171,13 @@
       <div id="diseaseResult" style="display:none" class="disease-result"></div>
     </div>
     <div class="fmodal-how" style="margin-top:1.5rem">
-      <h4>Diseases it can detect:</h4>
+      <h4>What it can recognise (38 classes, 14 crops):</h4>
       <div class="disease-tags">
-        <span class="tag">🍂 Leaf Blight</span>
-        <span class="tag">🟤 Root Rot</span>
-        <span class="tag">⬜ Powdery Mildew</span>
-        <span class="tag">🐛 Pest Damage</span>
-        <span class="tag">💛 Nutrient Deficiency</span>
-        <span class="tag">🔴 Bacterial Spot</span>
-        <span class="tag">🌿 Healthy Plant</span>
+        <span class="tag">🍅 Tomato diseases</span>
+        <span class="tag">🥔 Potato blight</span>
+        <span class="tag">🫑 Pepper bacterial spot</span>
+        <span class="tag">🍇 Grape, apple, corn &amp; more</span>
+        <span class="tag">🌿 Healthy leaf</span>
       </div>
     </div>
   </div>
