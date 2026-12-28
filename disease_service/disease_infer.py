@@ -99,7 +99,7 @@ def build_response(predictions, classes):
 
     result = top3[0]
     is_healthy = 'healthy' in result['condition'].lower()
-    low_confidence = result['confidence'] < 60
+    low_confidence = result['confidence'] < 75
 
     if low_confidence:
         advice = ("I can't say what this is. It may not be one of the crops I know "
@@ -123,6 +123,7 @@ def build_response(predictions, classes):
         'top3': top3,
         'recommendation': advice,
         'care_tips': care_tips,
+        'check_plant': f"Check first: is this a {result['plant']} leaf? If it is not, ignore this result. The model only knows 14 crops and always picks the closest one." if not low_confidence else '',
         'tips_note': TIPS_NOTE if care_tips and not is_healthy else '',
         'note': NOTE,
     }

@@ -61,7 +61,8 @@ async function analyseDisease() {
     resultEl.innerHTML = `
       <div style="border-left: 4px solid ${color}; padding-left: 1rem;">
         <div style="font-size:1.4rem;margin-bottom:0.5rem">${emoji} <strong style="color:${color}">${_esc(title)}</strong></div>
-        <p style="color:var(--text);margin-bottom:1rem;font-size:0.9rem">${_esc(data.recommendation)}</p>
+        <p style="color:var(--text);margin-bottom:0.6rem;font-size:0.9rem">${_esc(data.recommendation)}</p>
+        ${data.check_plant ? '<p style="background:#fff4e0;border-radius:8px;padding:0.5rem 0.7rem;margin-bottom:1rem;font-size:0.82rem;color:#8a5a00">⚠️ ' + _esc(data.check_plant) + '</p>' : ''}
         ${tipsHtml}
         <div style="font-weight:600;font-size:0.85rem;color:var(--green-dark);margin:1rem 0 0.5rem">${data.low_confidence ? 'Closest guesses (not reliable):' : 'Top matches:'}</div>
         <ul style="list-style:none;display:flex;flex-direction:column;gap:0.4rem">${top3}</ul>

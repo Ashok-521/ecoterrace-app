@@ -622,7 +622,7 @@ async function detectDisease() {
                 : data.is_healthy
                 ? '<span class="badge-healthy">✅ Healthy Plant</span>'
                 : '<span class="badge-disease">⚠️ Disease Detected</span>';
-            document.getElementById('disease-rec').textContent = data.recommendation;
+            document.getElementById('disease-rec').textContent = data.recommendation + (data.check_plant ? '  ⚠️ ' + data.check_plant : '');
             if (data.care_tips && data.care_tips.length) {
                 const ul = document.createElement('ul');
                 ul.style.cssText = 'margin:8px 0 0 18px;padding:0';
